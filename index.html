@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JFET Analyzer - Transfer Curve & Self-Bias Q-Point</title>
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.js"></script>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --card: #ffffff;
+      --line: #d7deea;
+      --text: #1f2a3d;
+      --muted: #5f6b7d;
+      --accent: #1f6feb;
+      --accent-dark: #155ec7;
+      --warn-bg: #fff8e6;
+      --warn-line: #f0c36a;
+      --warn-text: #7a4b00;
+      --ok-bg: #eefaf1;
+      --ok-line: #9fd3ad;
+      --ok-text: #1f6b3a;
+      --err-bg: #fdeeee;
+      --err-line: #e7b8b8;
+      --err-text: #8a1f1f;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .page {
+      max-width: 1280px;
+      margin: 24px auto;
+      padding: 0 16px 24px;
+    }
+    .header {
+      background: linear-gradient(180deg, #ffffff, #f8fbff);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 22px 24px;
+      margin-bottom: 18px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 28px;
+      font-weight: 700;
+      color: #163a66;
+      letter-spacing: 0.2px;
+    }
+    .header p {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 18px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .card h2 {
+      margin: 0 0 14px;
+      font-size: 18px;
+      color: #1e3f66;
+      border-bottom: 1px solid #e6ebf3;
+      padding-bottom: 10px;
+    }
+    .section-label {
+      margin: 14px 0 10px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #51627a;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+    .field {
+      margin-bottom: 12px;
+    }
+    .field label {
+      display: block;
+      font-size: 13px;
+      color: #33465f;
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+    .field input {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid #cfd8e6;
+      border-radius: 6px;
+      font-size: 14px;
+      color: var(--text);
+      background: #fff;
+    }
+    .field input:focus {
+      outline: none;
+      border-color: #7aa7e8;
+      box-shadow: 0 0 0 3px rgba(31,111,235,0.08);
+    }
+    .hint {
+      margin-top: 4px;
+      font-size: 11px;
+      color: #6b7788;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .buttons {
+      display: grid;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    button {
+      appearance: none;
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--accent-dark); }
+    button.secondary {
+      background: #f7faff;
+      color: #1f5fb8;
+      border-color: #9fc0f3;
+    }
+    button.secondary:hover { background: #edf4ff; }
+    button:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+    .status {
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--muted);
+      min-height: 18px;
+    }
+    .results-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+    .result-box {
+      border: 1px solid #e3e8f2;
+      border-radius: 8px;
+      background: #fbfcfe;
+      padding: 14px;
+      min-height: 140px;
+    }
+    .result-box h3 {
+      margin: 0 0 10px;
+      font-size: 14px;
+      color: #29486f;
+    }
+    .kv {
+      display: grid;
+      grid-template-columns: 140px 1fr;
+      gap: 6px 10px;
+      font-size: 13px;
+      align-items: baseline;
+    }
+    .k { color: #55657a; }
+    .v { color: #17283d; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .note {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      line-height: 1.45;
+      border: 1px solid transparent;
+    }
+    .note.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-text); }
+    .note.ok { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-text); }
+    .note.err { background: var(--err-bg); border-color: var(--err-line); color: var(--err-text); }
+    .note.muted { background: #f6f8fb; border-color: #e2e8f2; color: #5c6a7d; }
+    .plots {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-top: 18px;
+    }
+    .plot-card h3 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      color: #29486f;
+    }
+    .plot-wrap {
+      width: 100%;
+      min-height: 320px;
+      border: 1px solid #e3e8f2;
+      border-radius: 8px;
+      background: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .plot-wrap img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .placeholder {
+      color: #7a8698;
+      font-size: 13px;
+      padding: 20px;
+      text-align: center;
+    }
+    .footer-note {
+      margin-top: 14px;
+      font-size: 12px;
+      color: #66758a;
+    }
+    @media (max-width: 1100px) {
+      .layout { grid-template-columns: 1fr; }
+      .plots, .results-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="header">
+      <h1>JFET Transfer Curve &amp; Self-Bias Q-Point Analysis</h1>
+      <p>N-channel JFET (Shockley model). Computes transfer characteristic and self-bias DC operating point in the browser using Pyodide. Units: IDSS (mA), VGS/VP/VDD/VDS (V), RD/RS (k&Omega;).</p>
+    </div>
+
+    <div class="layout">
+      <div class="card">
+        <h2>Input Parameters</h2>
+
+        <div class="section-label">JFET Parameters</div>
+        <div class="field">
+          <label for="idss">IDSS (mA)</label>
+          <input id="idss" type="number" step="any" value="8" />
+        </div>
+        <div class="field">
+          <label for="vp">VP = VGS(off) (V, negative)</label>
+          <input id="vp" type="number" step="any" value="-4" />
+          <div class="hint">N-channel: VP must be negative (e.g. -4).</div>
+        </div>
+
+        <div class="section-label">Transfer Curve Range</div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="vgsMin">VGS min (V)</label>
+            <input id="vgsMin" type="number" step="any" value="-4" />
+          </div>
+          <div class="field">
+            <label for="vgsMax">VGS max (V)</label>
+            <input id="vgsMax" type="number" step="any" value="0" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="steps">Steps (points)</label>
+          <input id="steps" type="number" step="1" min="2" value="41" />
+        </div>
+
+        <div class="section-label">Self-Bias Circuit</div>
+        <div class="field">
+          <label for="vdd">VDD (V)</label>
+          <input id="vdd" type="number" step="any" value="15" />
+        </div>
+        <div class="field">
+          <label for="rd">RD (k&Omega;)</label>
+          <input id="rd" type="number" step="any" value="2" />
+        </div>
+        <div class="field">
+          <label for="rs">RS (k&Omega;)</label>
+          <input id="rs" type="number" step="any" value="1" />
+        </div>
+        <div class="hint">Self-bias: VG = 0 V (IG &asymp; 0), so VGS = -ID * RS. Units: mA &times; k&Omega; = V.</div>
+
+        <div class="buttons">
+          <button id="btnTransfer" class="secondary" disabled>Compute Transfer Curve</button>
+          <button id="btnQpoint" disabled>Compute Self-Bias Q-Point</button>
+        </div>
+        <div class="status" id="status">Loading Python runtime (Pyodide)...</div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2>Numerical Results</h2>
+          <div class="results-grid">
+            <div class="result-box">
+              <h3>Transfer Curve</h3>
+              <div id="transferResult" class="kv">
+                <div class="k">Status</div><div class="v">Not computed yet</div>
+              </div>
+              <div id="transferNote" class="note muted">Enter parameters and click "Compute Transfer Curve".</div>
+            </div>
+            <div class="result-box">
+              <h3>Self-Bias Q-Point</h3>
+              <div id="qpointResult" class="kv">
+                <div class="k">Status</div><div class="v">Not computed yet</div>
+              </div>
+              <div id="qpointNote" class="note muted">Enter parameters and click "Compute Self-Bias Q-Point".</div>
+            </div>
+          </div>
+          <div class="footer-note">
+            Saturation check (N-channel): <strong>VDS &ge; VGS - VP</strong>. If not satisfied, the Shockley/saturation assumption may fail and a warning is shown.
+          </div>
+        </div>
+
+        <div class="plots">
+          <div class="card plot-card">
+            <h3>Transfer Curve Plot</h3>
+            <div class="plot-wrap" id="transferPlot"><div class="placeholder">Transfer curve plot will appear here.</div></div>
+          </div>
+          <div class="card plot-card">
+            <h3>Self-Bias Q-Point Plot</h3>
+            <div class="plot-wrap" id="qpointPlot"><div class="placeholder">Q-point plot will appear here.</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const statusEl = document.getElementById('status');
+    const btnTransfer = document.getElementById('btnTransfer');
+    const btnQpoint = document.getElementById('btnQpoint');
+
+    function readInputs() {
+      return {
+        idss: parseFloat(document.getElementById('idss').value),
+        vp: parseFloat(document.getElementById('vp').value),
+        vgsMin: parseFloat(document.getElementById('vgsMin').value),
+        vgsMax: parseFloat(document.getElementById('vgsMax').value),
+        steps: parseInt(document.getElementById('steps').value, 10),
+        vdd: parseFloat(document.getElementById('vdd').value),
+        rd: parseFloat(document.getElementById('rd').value),
+        rs: parseFloat(document.getElementById('rs').value),
+      };
+    }
+
+    function setNote(el, type, text) {
+      el.className = 'note ' + type;
+      el.textContent = text;
+    }
+
+    function renderKV(el, rows) {
+      el.innerHTML = rows.map(([k, v]) => (
+        '<div class="k">' + k + '</div><div class="v">' + v + '</div>'
+      )).join('');
+    }
+
+    function showPlot(containerId, base64) {
+      const el = document.getElementById(containerId);
+      el.innerHTML = '<img alt="Plot" src="data:image/png;base64,' + base64 + '" />';
+    }
+
+    function showError(target, message) {
+      if (target === 'transfer') {
+        renderKV(document.getElementById('transferResult'), [['Status', 'Error']]);
+        setNote(document.getElementById('transferNote'), 'err', message);
+      } else {
+        renderKV(document.getElementById('qpointResult'), [['Status', 'Error']]);
+        setNote(document.getElementById('qpointNote'), 'err', message);
+      }
+    }
+
+    const pythonCode = `
+import math
+import io, base64, json
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+
+# ---------- Transfer model (Shockley, N-channel) ----------
+
+def validate_transfer(idss_ma, vp_v):
+    if idss_ma <= 0:
+        raise ValueError('IDSS must be > 0 mA.')
+    if vp_v >= 0:
+        raise ValueError('VP (VGS(off)) must be < 0 V for an N-channel JFET.')
+
+def shockley_id(idss_ma, vgs_v, vp_v):
+    # Valid model range: VP <= VGS <= 0. VGS <= VP => cutoff.
+    if vgs_v > 0:
+        raise ValueError('VGS must be <= 0 V for this N-channel transfer model.')
+    if vgs_v <= vp_v:
+        return 0.0
+    return idss_ma * (1.0 - (vgs_v / vp_v)) ** 2
+
+def transfer_curve_data(idss_ma, vp_v, vgs_min, vgs_max, steps):
+    validate_transfer(idss_ma, vp_v)
+    if steps < 2:
+        raise ValueError('Steps must be >= 2.')
+    if vgs_min > vgs_max:
+        raise ValueError('VGS min must be <= VGS max.')
+    if vgs_min < vp_v - 1e-9:
+        # clamp to VP for physical plotting range start
+        vgs_min = vp_v
+    if vgs_max > 0:
+        raise ValueError('VGS max must be <= 0 V for this N-channel model.')
+    # Generate using a loop (explicit)
+    vgs_vals = []
+    id_vals = []
+    step_size = (vgs_max - vgs_min) / (steps - 1)
+    for i in range(steps):
+        vgs = vgs_min + i * step_size
+        if abs(vgs) < 1e-12:
+            vgs = 0.0
+        id_ma = shockley_id(idss_ma, vgs, vp_v)
+        vgs_vals.append(vgs)
+        id_vals.append(id_ma)
+    return vgs_vals, id_vals
+
+def fig_to_base64(fig):
+    buf = io.BytesIO()
+    fig.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+    plt.close(fig)
+    buf.seek(0)
+    return base64.b64encode(buf.read()).decode('ascii')
+
+def plot_transfer(idss_ma, vp_v, vgs_min, vgs_max, steps):
+    vgs_vals, id_vals = transfer_curve_data(idss_ma, vp_v, vgs_min, vgs_max, steps)
+    fig, ax = plt.subplots(figsize=(6.8, 4.6))
+    ax.plot(vgs_vals, id_vals, color='#1f6feb', linewidth=2.2, label='Shockley transfer curve')
+    ax.scatter([vgs_vals[0], vgs_vals[-1]], [id_vals[0], id_vals[-1]], color='#d62728', zorder=3, label='Endpoints')
+    ax.set_title(f'N-channel JFET Transfer Curve (IDSS={idss_ma:g} mA, VP={vp_v:g} V)')
+    ax.set_xlabel('VGS (V)')
+    ax.set_ylabel('ID (mA)')
+    ax.set_xlim(min(vgs_min, vp_v), max(vgs_max, 0))
+    ax.set_ylim(bottom=0)
+    ax.grid(True, alpha=0.3)
+    ax.legend()
+    return {
+        'vgs': vgs_vals,
+        'id': id_vals,
+        'plot': fig_to_base64(fig),
+        'id_at_vgs_max': id_vals[-1],
+        'id_at_vgs_min': id_vals[0],
+    }
+
+# ---------- Self-bias Q-point (N-channel) ----------
+# Self-bias: VG = 0 V (IG ~= 0), VGS = VG - ID*RS = -ID*RS
+# Shockley: ID = IDSS*(1 - VGS/VP)^2
+# => quadratic in VGS (when RS > 0): (IDSS*RS/VP^2)*VGS^2 + (-2*IDSS*RS/VP + 1)*VGS + IDSS*RS = 0
+
+def solve_self_bias(idss_ma, vp_v, vdd_v, rd_kohm, rs_kohm):
+    validate_transfer(idss_ma, vp_v)
+    errors = []
+    if vdd_v <= 0:
+        errors.append('VDD must be > 0 V.')
+    if rd_kohm < 0 or rs_kohm < 0:
+        errors.append('RD and RS must be >= 0 kOhm.')
+    if errors:
+        raise ValueError(' '.join(errors))
+
+    warnings = []
+    vg_v = 0.0  # self-bias
+
+    if rs_kohm == 0:
+        # VGS = 0V, ID = IDSS
+        vgsq = 0.0
+        idq = idss_ma
+        warnings.append('RS = 0: this is not a self-bias operating point (VGS = 0 V, ID = IDSS).')
+    else:
+        a = (idss_ma * rs_kohm) / (vp_v ** 2)
+        b = (-2.0 * idss_ma * rs_kohm / vp_v) + 1.0
+        c = (idss_ma * rs_kohm)
+        disc = b*b - 4*a*c
+        if disc < 0:
+            raise ValueError('No real intersection between Shockley curve and self-bias load line.')
+        r1 = (-b + math.sqrt(disc)) / (2*a)
+        r2 = (-b - math.sqrt(disc)) / (2*a)
+        roots = [r1, r2]
+        valid = [r for r in roots if (vp_v <= r <= 0)]
+        if len(valid) == 1:
+            vgsq = valid[0]
+        elif len(valid) > 1:
+            vgsq = max(valid)  # less negative / physically expected
+            warnings.append('Multiple valid roots found; selected the less-negative VGS root.')
+        else:
+            # No valid root in [VP,0] -> report nearest and warn
+            vgsq = min(roots, key=lambda r: abs(r))
+            warnings.append('No physically valid root in VP <= VGS <= 0; reporting nearest root with warning.')
+
+        # ID from load line (mA*kOhm = V): VGS = -ID*RS
+        idq = -vgsq / rs_kohm
+
+    # If cutoff condition by VGS
+    if vgsq <= vp_v:
+        idq = 0.0
+        warnings.append('Cutoff region (VGS <= VP): IDQ is approximately 0 mA.')
+
+    vdsq = vdd_v - idq * (rd_kohm + rs_kohm)  # mA*kOhm = V
+    saturation_limit = vgsq - vp_v  # VDS must be >= VGS - VP
+
+    if vgsq <= vp_v or idq <= 1e-9:
+        region = 'Cutoff'
+        if not any('Cutoff' in w for w in warnings):
+            warnings.append('Cutoff region: transistor is not in a normal amplifying operating point.')
+        assumption_note = 'Saturation-model assumption is not valid in cutoff.'
+    elif abs(vdsq - saturation_limit) < 1e-9:
+        region = 'Boundary (Saturation/Ohmic)'
+        warnings.append('Operating point is at the saturation/ohmic boundary (VDS == VGS - VP).')
+        assumption_note = 'Boundary condition; verify assumptions carefully.'
+    elif vdsq >= saturation_limit:
+        region = 'Saturation/Active'
+        assumption_note = 'Q-point is within saturation-model assumptions.'
+    else:
+        region = 'Ohmic/Triode'
+        warnings.append('VDS < VGS - VP: outside saturation. Shockley-based result may not represent real ohmic behavior.')
+        assumption_note = 'Saturation-model assumptions FAIL in ohmic/triode region (not a false success).'
+
+    if vdsq < 0:
+        warnings.append('VDS is negative; circuit parameters are not physically realistic for this DC model.')
+
+    # Plot transfer + self-bias load line + Q-point
+    vgs_vals, id_vals = transfer_curve_data(idss_ma, vp_v, vp_v, 0.0, 200)
+    fig, ax = plt.subplots(figsize=(6.8, 4.6))
+    ax.plot(vgs_vals, id_vals, color='#1f6feb', linewidth=2.2, label='Shockley transfer curve')
+
+    # Self-bias load line: VGS = -ID*RS => ID = -VGS/RS
+    if rs_kohm == 0:
+        ax.axvline(x=0.0, color='#2ca02c', linestyle='--', linewidth=1.8, label='Bias line (RS=0, VGS=0 V)')
+    else:
+        # line from (VGS=0,ID=0) to (VGS=VP, ID=-VP/RS)
+        id_at_vp = -vp_v / rs_kohm
+        ax.plot([0.0, vp_v], [0.0, id_at_vp], color='#2ca02c', linestyle='--', linewidth=1.8, label='Self-bias load line (VGS = -ID*RS)')
+
+    ax.scatter([vgsq], [idq], color='#d62728', s=45, zorder=5, label='Q-point')
+    ax.annotate(
+        f"Q ({vgsq:.3f} V, {idq:.3f} mA)\\n{region}",
+        xy=(vgsq, idq), xytext=(10, 10), textcoords='offset points', fontsize=9,
+        bbox={'boxstyle': 'round,pad=0.25', 'fc': 'white', 'alpha': 0.85}
+    )
+    if warnings:
+        ax.text(0.02, 0.02, 'WARNING: ' + warnings[0], transform=ax.transAxes, fontsize=8,
+                color='#8a1f1f', va='bottom', bbox={'boxstyle':'round,pad=0.3','fc':'#fff3f3','ec':'#d88','alpha':0.95})
+
+    ax.set_title(f'Self-Bias Q-Point (VDD={vdd_v:g}V, RD={rd_kohm:g}kΩ, RS={rs_kohm:g}kΩ)')
+    ax.set_xlabel('VGS (V)')
+    ax.set_ylabel('ID (mA)')
+    x_min = min(vp_v, vgsq) - 0.5
+    x_max = max(0.5, vgsq + 0.5)
+    ax.set_xlim(x_min, x_max)
+    y_max = max(idss_ma, idq, (-vp_v/rs_kohm) if rs_kohm > 0 else idss_ma) * 1.1
+    ax.set_ylim(0, y_max)
+    ax.grid(True, alpha=0.3)
+    ax.legend(loc='best')
+
+    return {
+        'vg_v': vg_v,
+        'vgsq_v': vgsq,
+        'idq_ma': idq,
+        'vdsq_v': vdsq,
+        'region': region,
+        'warnings': warnings,
+        'assumption_note': assumption_note,
+        'saturation_limit_v': saturation_limit,
+        'plot': fig_to_base64(fig),
+    }
+
+def compute_transfer(idss, vp, vgs_min, vgs_max, steps):
+    try:
+        data = plot_transfer(float(idss), float(vp), float(vgs_min), float(vgs_max), int(steps))
+        return json.dumps({'ok': True, 'data': {
+            'points': len(data['vgs']),
+            'vgs_min': data['vgs'][0],
+            'vgs_max': data['vgs'][-1],
+            'id_at_vgs_min': data['id_at_vgs_min'],
+            'id_at_vgs_max': data['id_at_vgs_max'],
+            'plot': data['plot'],
+        }})
+    except Exception as e:
+        return json.dumps({'ok': False, 'error': str(e)})
+
+def compute_self_bias(idss, vp, vdd, rd, rs):
+    try:
+        data = solve_self_bias(float(idss), float(vp), float(vdd), float(rd), float(rs))
+        return json.dumps({'ok': True, 'data': data})
+    except Exception as e:
+        return json.dumps({'ok': False, 'error': str(e)})
+`;
+
+    let pyodide = null;
+
+    async function init() {
+      try {
+        pyodide = await loadPyodide();
+        statusEl.textContent = 'Loading matplotlib package...';
+        await pyodide.loadPackage('matplotlib');
+        pyodide.runPython(pythonCode);
+        statusEl.textContent = 'Ready. Enter values and compute.';
+        btnTransfer.disabled = false;
+        btnQpoint.disabled = false;
+      } catch (err) {
+        statusEl.textContent = 'Failed to load Pyodide/matplotlib.';
+        setNote(document.getElementById('transferNote'), 'err', 'Runtime load error: ' + err.message);
+        setNote(document.getElementById('qpointNote'), 'err', 'Runtime load error: ' + err.message);
+      }
+    }
+
+    function getPy() {
+      if (!pyodide) throw new Error('Pyodide is not loaded yet.');
+      return pyodide;
+    }
+
+    btnTransfer.addEventListener('click', async () => {
+      const inp = readInputs();
+      btnTransfer.disabled = true;
+      statusEl.textContent = 'Computing transfer curve...';
+      try {
+        const py = getPy();
+        py.globals.set('inp_idss', inp.idss);
+        py.globals.set('inp_vp', inp.vp);
+        py.globals.set('inp_vgs_min', inp.vgsMin);
+        py.globals.set('inp_vgs_max', inp.vgsMax);
+        py.globals.set('inp_steps', inp.steps);
+        const resultJson = py.runPython('compute_transfer(inp_idss, inp_vp, inp_vgs_min, inp_vgs_max, inp_steps)');
+        const payload = JSON.parse(resultJson);
+        if (!payload.ok) {
+          showError('transfer', payload.error);
+        } else {
+          const d = payload.data;
+          renderKV(document.getElementById('transferResult'), [
+            ['IDSS', Number(inp.idss).toFixed(3) + ' mA'],
+            ['VP (VGS(off))', Number(inp.vp).toFixed(3) + ' V'],
+            ['VGS range', Number(d.vgs_min).toFixed(3) + ' to ' + Number(d.vgs_max).toFixed(3) + ' V'],
+            ['Points', String(d.points)],
+            ['ID at VGS min', Number(d.id_at_vgs_min).toFixed(3) + ' mA'],
+            ['ID at VGS max', Number(d.id_at_vgs_max).toFixed(3) + ' mA'],
+          ]);
+          setNote(document.getElementById('transferNote'), 'ok', 'Transfer curve computed using Shockley equation: ID = IDSS * (1 - VGS/VP)^2 (VP <= VGS <= 0).');
+          showPlot('transferPlot', d.plot);
+        }
+      } catch (err) {
+        showError('transfer', err.message || String(err));
+      } finally {
+        btnTransfer.disabled = false;
+        statusEl.textContent = 'Ready.';
+      }
+    });
+
+    btnQpoint.addEventListener('click', async () => {
+      const inp = readInputs();
+      btnQpoint.disabled = true;
+      statusEl.textContent = 'Computing self-bias Q-point...';
+      try {
+        const py = getPy();
+        py.globals.set('inp_idss', inp.idss);
+        py.globals.set('inp_vp', inp.vp);
+        py.globals.set('inp_vdd', inp.vdd);
+        py.globals.set('inp_rd', inp.rd);
+        py.globals.set('inp_rs', inp.rs);
+        const resultJson = py.runPython('compute_self_bias(inp_idss, inp_vp, inp_vdd, inp_rd, inp_rs)');
+        const payload = JSON.parse(resultJson);
+        if (!payload.ok) {
+          showError('qpoint', payload.error);
+        } else {
+          const d = payload.data;
+          const warnings = Array.from(d.warnings || []);
+          renderKV(document.getElementById('qpointResult'), [
+            ['VG', Number(d.vg_v).toFixed(3) + ' V'],
+            ['VGSQ', Number(d.vgsq_v).toFixed(3) + ' V'],
+            ['IDQ', Number(d.idq_ma).toFixed(3) + ' mA'],
+            ['VDSQ', Number(d.vdsq_v).toFixed(3) + ' V'],
+            ['VDS limit (VGS-VP)', Number(d.saturation_limit_v).toFixed(3) + ' V'],
+            ['Region', String(d.region)],
+          ]);
+          const noteEl = document.getElementById('qpointNote');
+          if (warnings.length > 0) {
+            setNote(noteEl, 'warn', 'WARNING: ' + warnings.join(' ') + ' ' + (d.assumption_note || ''));
+          } else {
+            setNote(noteEl, 'ok', d.assumption_note || 'Q-point is within saturation-model assumptions.');
+          }
+          showPlot('qpointPlot', d.plot);
+        }
+      } catch (err) {
+        showError('qpoint', err.message || String(err));
+      } finally {
+        btnQpoint.disabled = false;
+        statusEl.textContent = 'Ready.';
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>
