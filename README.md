@@ -5,6 +5,7 @@
 
 > สถานะโปรเจกต์: กำลังอยู่ในช่วงวางสเปก MVP (ยังไม่มีโค้ดการคำนวณใน repo นี้)  
 > รายละเอียดสเปกเต็มอยู่ที่ [`docs/ideas.md`](docs/ideas.md)
+> ลิงก์ทดลองใช้งานเว็บแบบกดเปลี่ยนค่าได้: [JFET Analyzer Live Demo](https://tongchaichutikran0610867038-oss.github.io/jfet-analyzer/)
 
 ## เป้าหมาย
 
